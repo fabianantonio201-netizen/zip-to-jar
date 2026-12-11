@@ -1,0 +1,64 @@
+
+name: Build ZIP into JAR
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - '*.zip'
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Find and extract ZIP
+        run: |
+          ZIP=$(find . -maxdepth 1 -name "*.zip" | head -n 1)
+
+          if [ -z "$ZIP" ]; then
+            echo "No ZIP file found!"
+            exit 1
+          fi
+
+          mkdir extracted
+          unzip "$ZIP" -d extracted
+
+      - name: Find Gradle project
+        run: |
+          BUILD_FILE=$(find extracted -type f \( \
+            -name settings.gradle \
+            -o -name settings.gradle.kts \
+          \) | head -n 1)
+
+          if [ -z "$BUILD_FILE" ]; then
+            echo "No Gradle project found!"
+            exit 1
+          fi
+
+          echo "PROJECT_DIR=$(dirname "$BUILD_FILE")" >> $GITHUB_ENV
+
+      - name: Build JAR
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Run Gradle build
+        run: |
+          cd "$PROJECT_DIR"
+          chmod +x gradlew
+          ./gradlew build
+
+      - name: Upload JAR
+        uses: actions/upload-artifact@v4
+        with:
+          name: compiled-jar
+          path: |
+            extracted/**/build/libs/*.jar
